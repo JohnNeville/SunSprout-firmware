@@ -18,6 +18,11 @@ substitutions:
   # its wake-up threshold with a ship FET at 3.25 to 3.55 V.
   power_cycle_min_voltage: "3.50"
 
+  # Minimum system voltage for a LiFePO4 pack. MPPT cannot run while the pack is below this setting, and the charger's
+  # own default, 3.5 V, is above a LiFePO4 pack for much of its range. Lithium-ion keeps 3.5 V. The board's regulator
+  # needs 3.0 V to start, so do not go lower than that. A value set from Minimum System Voltage is kept instead.
+  lifepo4_min_system_voltage: "3.25V"
+
   # Nominal capacity of the attached cell, in mAh. The fuel gauge's Design Capacity,
   # and the charge-termination current (C/10) for Li-ion; LiFePO4 terminates at 40 mA.
   battery_capacity: "6000"
@@ -36,7 +41,8 @@ substitutions:
   lifepo4_relax: "true"
 
 external_components:
-  - source: github://JohnNeville/esphome-bq-drivers
+  # TEMPORARY: back to the main branch once the driver pull request is merged.
+  - source: github://JohnNeville/esphome-bq-drivers@feat/lifepo4-min-system-voltage
     components: [bq25798, bq34z100]
 
 esp32:
@@ -98,6 +104,7 @@ bq25798:
   battery_capacity: ${battery_capacity}
   chemistry: ${cell_chemistry}
   cell_count: 1
+  lifepo4_min_system_voltage: ${lifepo4_min_system_voltage}
   default_charge_current: ${charge_current}
 
   # The board's PMID, SYS, SW1, SW2 and BAT copper is rated for 2 A, while the
@@ -138,8 +145,9 @@ bq25798:
   # With J302 open the divider sits at 85.5% of REGN, above every JEITA cold
   # threshold (0 C is 73.3%), so the charger reads "too cold" and suspends
   # charging. These options only convert the TS reading into a temperature --
-  # they do not write TS_IGNORE, and the driver does not expose it. A board
-  # with nothing on J302 will not charge -- fit a 103AT-type 10 kOhm NTC.
+  # they do not write TS_IGNORE. A board with nothing on J302 will not charge
+  # unless ts_ignore is set (TS Enable in the setup firmware), which gives up the
+  # charger's temperature protection -- otherwise fit a 103AT-type 10 kOhm NTC.
   ts_resistor_upper: 5.1kOhm
   ts_resistor_lower: 30kOhm
 
@@ -257,9 +265,9 @@ bq25798:
 
   # Opens Q3 for ~350 ms, then closes it. Everything on the SYS rail loses
   # power, the MCU included, so this reboots the board -- which is the point.
-  # The charger and the fuel gauge both stay powered through it: U8 performs
-  # the reset, and U3 sits on VBAT_PROTECTED on the pack side of Q3. It
-  # therefore cannot clear a stuck I2C slave.
+  # The charger stays powered through it, because it performs the reset, so it
+  # cannot clear a stuck charger. The fuel gauge loses power when it is fed from
+  # 3V3_SYS (the FG_PWR default) and stays powered when it is fed from the pack.
   #
   # With no input and a low pack the charger drops out while Q3 is open and cannot turn it on again, so the board stays off
   # until power returns. The button is not blocked: "Power Cycle Status" says when that is likely. A software restart is not

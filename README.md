@@ -358,14 +358,17 @@ blocked: the **Power Cycle Status** sensor reads `Risky: ...` when there is no i
 is under `power_cycle_min_voltage` (3.50 V). Expect the same from the `SW3` hold, which does the
 same reset. **Restart** is a software reboot that leaves `Q3` closed; it works from a low pack.
 
-Two parts stay powered: the charger performs the reset itself, and the fuel gauge sits on
-`VBAT_PROTECTED`, on the pack side of `Q3`, so it keeps counting coulombs through it. That
-is deliberate — a gauge that loses its supply has to relearn the pack — but it means **a
-power cycle cannot clear a stuck I2C slave**, because neither I2C device actually loses
-power. For a wedged bus, send the nine-clock recovery sequence on `SCL` instead.
+The charger stays powered, because it performs the reset itself. The fuel gauge depends on
+how the board feeds it. From `3V3_SYS`, the default of the `FG_PWR` jumper, it loses power in
+the reset. From the pack side of `Q3` it stays powered. A power cycle therefore **cannot clear a
+stuck charger** on the I2C bus. For a wedged bus, send the nine-clock recovery sequence on `SCL`.
 
 Holding `SW3` for about 10 seconds does the same thing in hardware, with no firmware
 involved, which is the one that still works when the MCU is hung.
+
+For a LiFePO4 cell the board sets **Minimum System Voltage** to 3.25 V
+(`lifepo4_min_system_voltage`), so that MPPT can run over more of the cell's range. Lithium-ion
+keeps 3.5 V. A value you set from Home Assistant is kept.
 
 **Charger Ship Mode** and **Charger Shutdown** cut power until an adapter arrives or `SW3`
 pulls `QON` low. Both are hidden by default; the charger ignores either while an adapter is
