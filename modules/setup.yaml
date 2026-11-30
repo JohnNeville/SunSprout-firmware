@@ -42,9 +42,10 @@ substitutions:
   # The cell's highest charging temperature, in degC (30 to 53). Charging is held off from it and resumed 2 degC lower; the charger's own
   # warm range is moved to the next step above it as a backstop. 45 degC is the usual limit for lithium cells; check the data sheet.
   max_charge_temperature: "45"
-  # The charge-termination current, in mA (40 to 1000, steps of 40). 40 mA suits LiFePO4; it is refilled from the chemistry and
-  # capacity (C/10 for Li-ion) whenever either changes. The fuel gauge's taper current is set 110 mA above it.
-  termination_current: "40"
+  # The charge-termination current before one has been stored, in mA (40 to 1000, steps of 40). 0 is automatic: it is worked out
+  # at boot from the chemistry and capacity (40 mA for LiFePO4, C/10 for Li-ion), as it is again whenever either changes. The
+  # fuel gauge's taper current is set 110 mA above it.
+  termination_current: "0"
 
   # Version of the first-time setup. Bump it whenever a new item is added to the setup (a new value in the Setup Status key
   # or a new argument of setup_battery): a board whose stored setup is older then reports "outdated".
@@ -62,6 +63,7 @@ esphome:
             id: battery_ready
             value: "true"
         - script.execute: check_voltage
+        - script.execute: check_termination
         - script.execute: apply_battery
 
 # ESPHome batches flash writes and by default flushes them once a minute, so a cell setting
@@ -310,6 +312,16 @@ script:
                 float ma = lifepo4 ? 40.0f : std::round(id(battery_capacity_mah).state / 10.0f / 40.0f) * 40.0f;
                 id(termination_current).make_call().set_value(std::min(1000.0f, std::max(40.0f, ma))).perform();
 
+  # No termination current stored yet, as on a board upgraded from a firmware without this setting: work it out from the
+  # restored chemistry and capacity. A fixed first-boot value would give a lithium-ion board the LiFePO4 current.
+  - id: check_termination
+    then:
+      - if:
+          condition:
+            lambda: 'return !(id(termination_current).state >= 40.0f);'
+          then:
+            - script.execute: fill_termination
+
   # The standard charge voltage for the chemistry, set whenever the chemistry changes. A lower limit for a cell whose data sheet
   # asks for it is entered afterwards (Cell Charge Voltage, or setup_battery) and is kept until the chemistry changes again.
   - id: fill_voltage
@@ -547,7 +559,8 @@ number:
     unit_of_measurement: "mA"
     device_class: current
     mode: box
-    min_value: 40
+    # 0 means automatic and is replaced with the worked-out value.
+    min_value: 0
     max_value: 1000
     step: 40
     initial_value: ${termination_current}
@@ -555,7 +568,13 @@ number:
     restore_value: true
     on_value:
       then:
-        - script.execute: apply_battery
+        - if:
+            condition:
+              lambda: 'return x < 40.0f;'
+            then:
+              - script.execute: fill_termination
+            else:
+              - script.execute: apply_battery
 
   # The charge current applied at every boot. "Charge Current Limit" changes it live but is
   # forgotten at the next reset; this one is kept.
