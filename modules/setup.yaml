@@ -62,8 +62,16 @@ esphome:
         - globals.set:
             id: battery_ready
             value: "true"
+        # The checks below can change settings, and each change would run apply_battery by itself (about a second of gauge
+        # access each). Hold those back and apply once at the end, as setup_battery does.
+        - globals.set:
+            id: setup_busy
+            value: "true"
         - script.execute: check_voltage
         - script.execute: check_termination
+        - globals.set:
+            id: setup_busy
+            value: "false"
         - script.execute: apply_battery
 
 # ESPHome batches flash writes and by default flushes them once a minute, so a cell setting
